@@ -15,6 +15,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Show repository files
+        run: |
+          echo "Repository root:"
+          ls -la
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
@@ -24,16 +29,35 @@ jobs:
       - name: Install unzip
         run: sudo apt-get update && sudo apt-get install -y unzip
 
+      - name: Find ZIP file
+        run: |
+          ZIP_FILE=$(find . -maxdepth 1 -type f -name "*.zip" | head -n 1)
+          if [ -z "$ZIP_FILE" ]; then
+            echo "No ZIP file found in repository root"
+            exit 1
+          fi
+          echo "ZIP_FILE=$ZIP_FILE" >> $GITHUB_ENV
+          echo "Found ZIP file: $ZIP_FILE"
+
       - name: Unzip project
         run: |
-          mkdir extracted
-          ZIP_FILE=$(ls *.zip | head -n 1)
-          echo "Using ZIP file: $ZIP_FILE"
+          mkdir -p extracted
           unzip "$ZIP_FILE" -d extracted
+          echo "Extracted files:"
+          find extracted -maxdepth 4 -type f | head -n 80
 
-      - name: Find Android project
+      - name: Find Android project directory
         run: |
-          PROJECT_DIR=$(find extracted -name gradlew -type f | head -n 1 | xargs dirname)
+          GRADLEW_PATH=$(find extracted -type f -name "gradlew" | head -n 1)
+
+          if [ -z "$GRADLEW_PATH" ]; then
+            echo "gradlew not found inside ZIP"
+            echo "Available files:"
+            find extracted -maxdepth 5 -type f | head -n 150
+            exit 1
+          fi
+
+          PROJECT_DIR=$(dirname "$GRADLEW_PATH")
           echo "PROJECT_DIR=$PROJECT_DIR" >> $GITHUB_ENV
           echo "Android project found at: $PROJECT_DIR"
 
@@ -43,7 +67,7 @@ jobs:
       - name: Build APK
         run: |
           cd "$PROJECT_DIR"
-          ./gradlew assembleDebug
+          ./gradlew assembleDebug --stacktrace
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
